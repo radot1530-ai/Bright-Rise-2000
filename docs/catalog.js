@@ -100,36 +100,35 @@ const usdCards = (list) => list.map((n) => ({ id: `${n}usd`, group: "gift", type
 const raw = (list) => list.map(([id, label, priceHTG]) => ({ id, type: "raw", label, priceHTG }));
 
 // Pri abònman pa mwa an HTG : [mwa, pri].
-// Netflix ak Disney+ gen de kategori :
-//  • personal = kont pèsonèl (mòd "new" ak "renew") → 1 mwa 1300, 2 mwa 2300, 3 mwa 3500
-//  • shared   = kont pataje  (mòd "profile")         → pri yo pa chanje
+// Netflix ak Disney+ gen 3 mòd, ak pri pa mòd :
+//  • new     = nouvo kont pèsonèl     → 1 mwa 1300, 2 mwa 2300, 3 mwa 3500 (pa gen 6 ni 12 mwa)
+//  • profile = pwofil sou kont pataje → Netflix 500/mwa, Disney+ 450/mwa
+//  • renew   = renouvle kont mwen     → MENM pri ak pwofil sou kont pataje a
 // ⚠ Prime Video : pri PWOVIZWA. Chanje yo isit la.
-const PERSONAL_MODES = ["new", "renew"];
-const SHARED_MODES = ["profile"];
-const SHARED_PRICES = [[1, 500], [2, 1000], [3, 1500], [6, 3000], [12, 6000]];
+const PERSONAL_NEW = [[1, 1300], [2, 2300], [3, 3500]];
+const NETFLIX_SHARED = [[1, 500], [2, 1000], [3, 1500], [6, 3000], [12, 6000]];
+const DISNEY_SHARED = [[1, 450], [2, 900], [3, 1350], [6, 2700], [12, 5400]];
 const SUB_PRICES = {
-  netflix: { personal: [[1, 1300], [2, 2300], [3, 3500]], shared: SHARED_PRICES },
-  disney: { personal: [[1, 1300], [2, 2300], [3, 3500]], shared: SHARED_PRICES },
+  netflix: { "new": PERSONAL_NEW, "profile": NETFLIX_SHARED, "renew": NETFLIX_SHARED },
+  disney: { "new": PERSONAL_NEW, "profile": DISNEY_SHARED, "renew": DISNEY_SHARED },
   primeVideo: [[1, 450], [2, 900], [3, 1350], [6, 2700], [12, 5400]],
 };
 
-// Bati pake abònman yo pou de kategori : chak pake gen yon pri pa mòd (priceByMode)
-// ak lis mòd kote li disponib (modes). Si yon durée egziste nan yon sèl kategori,
-// li pa parèt nan lòt la. priceHTG = pri default (kont pèsonèl si li egziste).
-function monthsByMode({ personal, shared }) {
-  const counts = [...new Set([...personal, ...shared].map(([n]) => n))].sort((a, b) => a - b);
+// Bati pake abònman yo pa mòd : chak pake gen yon pri pa mòd (priceByMode) ak lis mòd
+// kote li disponib (modes). Yon dire ki egziste nan kèk mòd sèlman pa parèt nan lòt yo.
+// priceHTG = pri default (nouvo kont pèsonèl si li egziste).
+const MODE_ORDER = ["new", "renew", "profile"];
+function monthsByMode(byMode) {
+  const modes = MODE_ORDER.filter((m) => byMode[m]);
+  const counts = [...new Set(modes.flatMap((m) => byMode[m].map(([n]) => n)))].sort((a, b) => a - b);
   return counts.map((n) => {
-    const p = personal.find(([m]) => m === n);
-    const s = shared.find(([m]) => m === n);
     const priceByMode = {};
-    if (p) PERSONAL_MODES.forEach((m) => { priceByMode[m] = p[1]; });
-    if (s) SHARED_MODES.forEach((m) => { priceByMode[m] = s[1]; });
-    return {
-      id: `${n}m`, group: "sub", type: "months", n,
-      priceHTG: (p || s)[1],
-      priceByMode,
-      modes: Object.keys(priceByMode),
-    };
+    modes.forEach((m) => {
+      const row = byMode[m].find(([k]) => k === n);
+      if (row) priceByMode[m] = row[1];
+    });
+    const avail = Object.keys(priceByMode);
+    return { id: `${n}m`, group: "sub", type: "months", n, priceHTG: priceByMode[avail[0]], priceByMode, modes: avail };
   });
 }
 
