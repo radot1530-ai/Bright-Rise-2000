@@ -1,6 +1,7 @@
 import {
   USD_HTG, getProduct, formatPrice, wireCurrencySelect,
   iconHTML, catLabel, variantLabel, customPriceHTG, fieldsFor, fieldLabel, isRequired,
+  variantsFor, variantPriceHTG,
 } from "./catalog.js";
 import { t, onLangChange } from "./i18n.js";
 
@@ -35,9 +36,17 @@ const isSub = product.kind === "subscription";
 const wantedMode = params.get("mode");
 let mode = isSub ? (product.modes.includes(wantedMode) ? wantedMode : product.modes[0]) : "new"; // "profile" | "new" | "renew"
 let currentCurrency = "HTG";
-let selectedVariant = C ? null : product.variants[0];
+// Pake yo ak pri yo depann de mòd la (nouvo kont / pwofil pataje / renouvle).
+let selectedVariant = C ? null : (variantsFor(product, mode)[0] || null);
 let customValue = "";
 const prefill = { email: params.get("email") || "", username: params.get("username") || "" };
+
+// Si pake ki chwazi a pa disponib nan mòd la (egzanp 6 mwa nan "nouvo kont"), pran premye a.
+function ensureVariant() {
+  if (C) return;
+  const avail = variantsFor(product, mode);
+  selectedVariant = avail.find((v) => v.id === selectedVariant?.id) || avail[0] || null;
+}
 
 // --- Seleksyon aktyèl la -------------------------------------------------
 function getSelection() {
@@ -52,7 +61,7 @@ function getSelection() {
     id: selectedVariant.id,
     label: variantLabel(selectedVariant),
     storeLabel: variantLabel(selectedVariant, "ht"), // menm lang ak ansyen kòmand yo
-    priceHTG: selectedVariant.priceHTG,
+    priceHTG: variantPriceHTG(selectedVariant, mode),
     months: selectedVariant.type === "months" ? selectedVariant.n : undefined,
   };
 }
@@ -73,8 +82,10 @@ function renderMode() {
   $("modeWrap").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     if (mode === b.dataset.mode) return;
     mode = b.dataset.mode;
+    ensureVariant();
     renderMode();
     renderFields();
+    renderPackages(); // pake ak pri yo chanje selon mòd la
   }));
 }
 
@@ -109,21 +120,25 @@ function renderPackages(code) {
     note.textContent = t("co.customHint", { min: C.minUSD, max: C.maxUSD, rate: USD_HTG });
   } else {
     title.textContent = t("co.pick");
-    list.innerHTML = product.variants.map((v) => `
-      <label class="variant${v.id === selectedVariant.id ? " selected" : ""}">
-        <input type="radio" name="variant" value="${v.id}" ${v.id === selectedVariant.id ? "checked" : ""}>
+    ensureVariant();
+    const avail = variantsFor(product, mode);
+    list.innerHTML = avail.map((v) => `
+      <label class="variant${v.id === selectedVariant?.id ? " selected" : ""}">
+        <input type="radio" name="variant" value="${v.id}" ${v.id === selectedVariant?.id ? "checked" : ""}>
         <span class="v-label">${variantLabel(v)}</span>
-        <span class="v-price">${formatPrice(v.priceHTG, currentCurrency)}</span>
+        <span class="v-price">${formatPrice(variantPriceHTG(v, mode), currentCurrency)}</span>
       </label>`).join("");
     list.querySelectorAll('input[name="variant"]').forEach((r) => {
       r.addEventListener("change", () => {
-        selectedVariant = product.variants.find((v) => v.id === r.value);
+        selectedVariant = avail.find((v) => v.id === r.value);
         list.querySelectorAll(".variant").forEach((el) => el.classList.toggle("selected", el.contains(r) && r.checked));
         updateSummary();
       });
     });
-    const min = product.variants.reduce((a, b) => (a.priceHTG <= b.priceHTG ? a : b));
-    note.textContent = t("co.minNote", { label: variantLabel(min), price: formatPrice(min.priceHTG, currentCurrency) });
+    if (avail.length) {
+      const min = avail.reduce((a, b) => (variantPriceHTG(a, mode) <= variantPriceHTG(b, mode) ? a : b));
+      note.textContent = t("co.minNote", { label: variantLabel(min), price: formatPrice(variantPriceHTG(min, mode), currentCurrency) });
+    }
   }
   updateSummary();
 }
