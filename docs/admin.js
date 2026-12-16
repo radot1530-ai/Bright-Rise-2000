@@ -1,4 +1,5 @@
-import { getProduct, variantLabel, customPriceHTG, PAYMENT_METHODS } from "./catalog.js";
+import { getProduct, variantLabel, variantPriceHTG, customPriceHTG, PAYMENT_METHODS } from "./catalog.js";
+import { SITE_URL, normalizeWhatsApp, formatWhatsApp, waLink, buildMessage, itemName } from "./extras.js";
 
 // Paj admin (Kreyòl sèlman). Aksè : users/{uid}.role === "admin" — ak règ Firestore yo (firestore.rules).
 const firebaseConfig = {
@@ -73,6 +74,36 @@ const who = (uid, fallback) => {
 };
 const methodName = (id) => PAYMENT_METHODS.find((m) => m.id === id)?.name || id || "—";
 
+// ---- WhatsApp : notifikasyon siplemantè ----
+// Admin lan klike, WhatsApp louvri ak mesaj la pare (li ka modifye l anvan li voye l).
+const ORDER_WA = { [UNPAID]: "order_unpaid", [VERIF]: "order_verif", [PAID]: "order_paid", [WAIT]: "order_paid", [DONE]: "order_done", ok: "order_done", [CANCEL]: "order_cancel" };
+const PAY_WA = { [WAIT]: "order_verif", "confirmé": "order_paid", "refusé": "pay_no" };
+const DEP_WA = { [WAIT]: "dep_wait", "crédité": "dep_ok", "refusé": "dep_no" };
+
+// Nimewo a : sou dokiman an, sinon sou kòmand ki lye a, sinon sou pwofil kliyan an.
+function waInfo(r, order) {
+  const num = normalizeWhatsApp(r.whatsapp) || normalizeWhatsApp(order?.whatsapp) || normalizeWhatsApp(userOf(r.uid).whatsapp);
+  const lang = r.lang || order?.lang || userOf(r.uid).lang || "ht";
+  return { num, lang };
+}
+
+function waMeta(r, order) {
+  const { num } = waInfo(r, order);
+  return `<div class="adm-meta">WhatsApp : <b>${num ? esc(formatWhatsApp(num)) : "pa gen nimewo"}</b>${r.waSentAt ? ` · ✓ mesaj voye ${when(r.waSentAt)}` : ""}</div>`;
+}
+
+function waButton(coll, r, kind, order) {
+  const { num, lang } = waInfo(r, order);
+  if (!num || !kind) return "";
+  const text = buildMessage(kind, lang, {
+    name: userOf(r.uid).displayName,
+    item: itemName(order || (r.productId ? r : null), lang),
+    amount: htg(r.amount),
+    site: SITE_URL,
+  });
+  return `<a class="btn ghost" data-wa="${coll}:${esc(r.id)}" href="${esc(waLink(num, text))}" target="_blank" rel="noopener">WhatsApp</a>`;
+}
+
 // Tès aksè a nan paj la (se sèlman pou montre/kache paj la : vrè pwoteksyon an se firestore.rules).
 // Li aksepte "admin", "Admin", " ADMIN " elatriye, yon lis roles, oswa admin/isAdmin = true.
 const isAdminDoc = (d) => {
@@ -86,7 +117,8 @@ function expectedHTG(o) {
   const p = getProduct(o.productId);
   if (!p) return null;
   if (p.custom) return o.amountUSD ? customPriceHTG(o.amountUSD) : null;
-  return p.variants.find((v) => v.id === o.variantId)?.priceHTG ?? null;
+  const v = p.variants.find((x) => x.id === o.variantId);
+  return v ? variantPriceHTG(v, o.mode) : null;
 }
 
 const dupRef = (self, ref) => {
@@ -141,6 +173,8 @@ function orderCard(o) {
   if (o.status === UNPAID || o.status === VERIF) acts.push(btn("order-paid", o.id, "Make peye"));
   if (o.status === PAID || o.status === WAIT) acts.push(btn("deliver-open", o.id, "Livre"));
   if (o.status !== DONE && o.status !== "ok" && o.status !== CANCEL) acts.push(btn("order-cancel", o.id, "Anile", "ghost"));
+  const wa = waButton("orders", o, ORDER_WA[o.status], null);
+  if (wa) acts.push(wa);
 
   return `<article class="adm-card">
     <div class="adm-top">
@@ -148,6 +182,7 @@ function orderCard(o) {
       ${pill(ORDER_STATUS, o.status)}
     </div>
     <div class="adm-meta"><b>${esc(who(o.uid, o.userEmail))}</b> · ${when(o.createdAt)} · <b>${htg(o.amount)}</b>${o.paidWith ? ` · peye ak ${esc(methodName(o.paidWith))}` : ""}${o.paymentRef ? ` · ref ${esc(o.paymentRef)}` : ""}${isSub ? ` · ${esc(o.months || "?")} mwa${o.mode ? ` · mòd ${esc(o.mode)}` : ""}` : ""}</div>
+    ${waMeta(o, null)}
     ${exp != null && exp !== o.amount ? `<div class="adm-warn">⚠ Montan an (${htg(o.amount)}) pa matche pri katalòg la (${htg(exp)}). Verifye anvan ou livre.</div>` : ""}
     ${o.deliveryNote ? `<div class="adm-meta">Nòt livrezon : <b>${esc(o.deliveryNote)}</b></div>` : ""}
     ${fields ? `<dl class="adm-fields">${fields}</dl>` : ""}
@@ -177,6 +212,8 @@ function reqCard(kind, r) {
   const acts = pending
     ? btn(isPay ? "pay-ok" : "dep-ok", r.id, isPay ? "Konfime peman" : "Kredite solde a") + btn(isPay ? "pay-no" : "dep-no", r.id, "Refize", "ghost")
     : "";
+  const wa = waButton(isPay ? "payments" : "deposits", r, (isPay ? PAY_WA : DEP_WA)[r.status], order);
+  const allActs = acts + wa;
   return `<article class="adm-card">
     <div class="adm-top">
       <div class="adm-title">${htg(r.amount)}<small>${esc(methodName(r.method))}</small></div>
@@ -188,8 +225,9 @@ function reqCard(kind, r) {
       <div class="adm-f"><dt>Telefòn</dt><dd><span>${esc(r.senderPhone)}</span>${copyBtn(r.senderPhone)}</dd></div>
       <div class="adm-f"><dt>Referans</dt><dd><span>${esc(r.reference)}</span>${copyBtn(r.reference)}</dd></div>
     </dl>
+    ${waMeta(r, order)}
     ${warnings.map((w) => `<div class="adm-warn">${esc(w)}</div>`).join("")}
-    ${acts ? `<div class="adm-actions">${acts}</div>` : ""}
+    ${allActs ? `<div class="adm-actions">${allActs}</div>` : ""}
   </article>`;
 }
 
@@ -362,6 +400,12 @@ const actions = {
 // --- Evènman --------------------------------------------------------------
 function wireUI() {
   $("app").addEventListener("click", async (e) => {
+    const waLinkEl = e.target.closest("[data-wa]");
+    if (waLinkEl) {
+      const [coll, id] = waLinkEl.dataset.wa.split(":");
+      F.updateDoc(F.doc(db, coll, id), { waSentAt: now(), waSentBy: me.uid }).catch(() => {});
+      return; // pa bloke lyen an : WhatsApp louvri nòmalman
+    }
     const copy = e.target.closest("[data-copy]");
     if (copy) {
       try { await navigator.clipboard.writeText(copy.dataset.copy); copy.textContent = "Kopye!"; setTimeout(() => (copy.textContent = "Kopye"), 1200); } catch {}
