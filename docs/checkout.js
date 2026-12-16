@@ -4,6 +4,7 @@ import {
   variantsFor, variantPriceHTG,
 } from "./catalog.js";
 import { t, onLangChange } from "./i18n.js";
+import { X, WA_REQUIRED, currentLang, normalizeWhatsApp, formatWhatsApp } from "./extras.js";
 
 // Menm konfigirasyon Firebase ak lòt paj yo.
 const firebaseConfig = {
@@ -198,16 +199,35 @@ function updateFieldLabels() {
   renderNotes();
 }
 
+// --- Nimewo WhatsApp (pou nou ka voye notifikasyon) -------------------------
+const WA_KEY = "gs_wa";
+function renderWhatsApp() {
+  let wrap = $("waWrap");
+  if (!wrap) {
+    wrap = document.createElement("div");
+    wrap.id = "waWrap";
+    $("fieldsWrap").after(wrap);
+  }
+  let cur = $("f_whatsapp")?.value;
+  if (cur === undefined) { try { cur = localStorage.getItem(WA_KEY) || ""; } catch { cur = ""; } }
+  wrap.innerHTML = `<label for="f_whatsapp">${X("wa.label")}${WA_REQUIRED ? "" : ` (${X("wa.optional")})`}</label>` +
+    `<input id="f_whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="+509 43 88 20 21" ${WA_REQUIRED ? "required" : ""}>` +
+    `<p class="min-note">${X("wa.hint")}</p>`;
+  $("f_whatsapp").value = cur;
+}
+
 // --- Main ----------------------------------------------------------------
 async function main() {
   renderHead();
   renderMode();
   renderFields();
+  renderWhatsApp();
   wireCurrencySelect($("currencySelect"), renderPackages);
   onLangChange(() => {
     renderHead();
     renderMode();
     updateFieldLabels();
+    renderWhatsApp();
     renderPackages();
     msg.textContent = "";
   });
@@ -255,6 +275,14 @@ async function main() {
       fieldValues[f.id] = f.id === "password" ? input.value : value; // modpas la pa koupe
     }
 
+    const waRaw = $("f_whatsapp").value.trim();
+    const wa = normalizeWhatsApp(waRaw);
+    if ((WA_REQUIRED || waRaw) && !wa) {
+      say(X("wa.err"));
+      $("f_whatsapp").focus();
+      return;
+    }
+
     const btn = $("submitBtn");
     btn.disabled = true;
     try {
@@ -270,9 +298,16 @@ async function main() {
         ...(sel.amountUSD ? { amountUSD: sel.amountUSD, rateUSD: USD_HTG } : {}),
         ...(isSub ? { months: sel.months, mode } : {}),
         fields: fieldValues,
+        ...(wa ? { whatsapp: wa } : {}),
+        lang: currentLang(),
         status: "en attente de paiement",
         createdAt: Date.now(),
       });
+      if (wa) {
+        try { localStorage.setItem(WA_KEY, formatWhatsApp(wa)); } catch {}
+        // Sove nimewo a tou nan pwofil kliyan an (admin lan itilize l pou rechaj yo).
+        try { await F.setDoc(F.doc(db, "users", currentUser.uid), { whatsapp: wa, lang: currentLang() }, { merge: true }); } catch {}
+      }
       say(t("co.redirect"), true);
       setTimeout(() => (location.href = `paiement.html?order=${ref.id}`), 500);
     } catch {
