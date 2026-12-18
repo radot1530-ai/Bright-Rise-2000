@@ -6,7 +6,7 @@
 // ======================================================================
 import { formatPrice, getCurrency } from "./catalog.js";
 import { onLangChange, getLocale } from "./i18n.js";
-import { X, itemName } from "./extras.js";
+import { X, itemName, needsNoLoginNote, noLoginText } from "./extras.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDxN2jYclFAeSh9tMvkoeZCTsFvWNQYOzA",
@@ -65,13 +65,16 @@ function buildEvents() {
   return out.sort((a, b) => b.t - a.t);
 }
 
+// Abònman : "ou pa bezwen konekte sou aplikasyon an ak non itilizatè/modpas ou te mete a".
+const loginNote = (e) => (e.o && needsNoLoginNote(e.o) ? ` ${noLoginText(e.o.product)}` : "");
+
 // Tèks la bati nan moman an, kidonk li swiv lang aktyèl la.
 function describe(e) {
   const name = (e.o && itemName(e.o)) || X("notif.order");
   const amount = e.d ? formatPrice(Number(e.d.amount) || 0, getCurrency()) : "";
   switch (e.kind) {
-    case "paid": return { tone: "ok", icon: "✓", title: X("notif.paid.t"), text: X("notif.paid.x", { name }) };
-    case "delivered": return { tone: "ok", icon: "✓", title: X("notif.delivered.t"), text: X("notif.delivered.x", { name }) };
+    case "paid": return { tone: "info", icon: "✓", title: X("notif.paid.t"), text: X("notif.paid.x", { name }) + loginNote(e) };
+    case "delivered": return { tone: "ok", icon: "✓", title: X("notif.delivered.t"), text: X("notif.delivered.x", { name }) + loginNote(e) };
     case "cancelled": return {
       tone: "bad", icon: "✕", title: X("notif.cancelled.t"),
       text: X("notif.cancelled.x", { name }) + (e.o?.refunded ? ` ${X("notif.refund")}` : ""),
@@ -100,7 +103,7 @@ let seenAtOpen = 0;
 function renderPanel() {
   const rows = events.slice(0, 20).map((e) => {
     const d = describe(e);
-    return `<div class="gs-item${e.t > seenAtOpen ? " new" : ""}">
+    return `<div class="gs-item ${d.tone}${e.t > seenAtOpen ? " new" : ""}">
       <span class="gs-ic ${d.tone}" aria-hidden="true">${d.icon}</span>
       <div><b>${esc(d.title)}</b><p>${esc(d.text)}</p><small>${esc(fmtTime(e.t))}</small></div>
     </div>`;
@@ -111,7 +114,7 @@ function renderPanel() {
 function showToast(e) {
   const d = describe(e);
   const el = document.createElement("div");
-  el.className = "gs-toast";
+  el.className = `gs-toast ${d.tone}`;
   el.setAttribute("role", "status");
   el.innerHTML = `<span class="gs-ic ${d.tone}" aria-hidden="true">${d.icon}</span><div><b>${esc(d.title)}</b><p>${esc(d.text)}</p></div>`;
   const remove = () => el.remove();
@@ -158,28 +161,37 @@ function refresh() {
 
 // --- Montaj (klòch + panno + toast) ------------------------------------------------
 const CSS = `
-.gs-bell{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid #555;background:transparent;color:var(--fg,#fff);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;padding:0}
-.gs-bell:hover{border-color:var(--fg,#fff)}
+.gs-bell{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid #555;background:transparent;color:var(--fg,#fff);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none;padding:0;transition:border-color .15s,color .15s}
+.gs-bell:hover{border-color:#60a5fa;color:#60a5fa}
 .gs-bell svg{width:18px;height:18px}
-.gs-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--fg,#fff);color:var(--bg,#000);font:700 .7rem/18px var(--f,sans-serif);text-align:center}
+.gs-badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font:700 .7rem/18px var(--f,sans-serif);text-align:center;box-shadow:0 0 0 2px var(--bg,#000)}
 .gs-badge[hidden]{display:none}
-.gs-panel{position:fixed;z-index:60;top:calc(env(safe-area-inset-top,0px) + 66px);right:12px;width:min(92vw,380px);max-height:70vh;overflow:auto;background:var(--bg,#000);color:var(--fg,#fff);border:1px solid #555;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.gs-panel{position:fixed;z-index:60;top:calc(env(safe-area-inset-top,0px) + 66px);right:12px;width:min(92vw,380px);max-height:70vh;overflow:auto;background:var(--bg,#000);color:var(--fg,#fff);border:1px solid #3a3a3a;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
 .gs-panel[hidden]{display:none}
 .gs-ph{position:sticky;top:0;background:var(--bg,#000);padding:14px 16px;font-weight:700;border-bottom:1px solid var(--line,#2a2a2a)}
-.gs-item{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line,#2a2a2a)}
+.gs-item{display:flex;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line,#2a2a2a);border-left:3px solid transparent}
 .gs-item:last-child{border-bottom:0}
-.gs-item.new{background:#141414}
+.gs-item.ok{border-left-color:#22c55e}
+.gs-item.info{border-left-color:#3b82f6}
+.gs-item.bad{border-left-color:#ef4444}
+.gs-item.ok.new{background:rgba(34,197,94,.10)}
+.gs-item.info.new{background:rgba(59,130,246,.10)}
+.gs-item.bad.new{background:rgba(239,68,68,.10)}
 .gs-item b{font-size:.95rem}
 .gs-item p{color:var(--mute,#9a9a9a);font-size:.88rem;margin:2px 0 4px;line-height:1.4}
 .gs-item small{color:var(--mute,#9a9a9a);font-size:.76rem}
-.gs-ic{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem;background:var(--fg,#fff);color:var(--bg,#000)}
-.gs-ic.bad{background:transparent;color:var(--fg,#fff);border:1.5px solid var(--fg,#fff)}
+.gs-ic{flex:none;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem;color:#fff;background:#16a34a}
+.gs-ic.info{background:#2563eb}
+.gs-ic.bad{background:#dc2626}
 .gs-empty{padding:28px 16px;text-align:center;color:var(--mute,#9a9a9a)}
 .gs-toasts{position:fixed;z-index:70;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 12px;pointer-events:none}
-.gs-toast{pointer-events:auto;width:100%;max-width:420px;display:flex;gap:12px;padding:12px 14px;border-radius:14px;background:var(--fg,#fff);color:var(--bg,#000);box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer}
-.gs-toast p{margin:2px 0 0;font-size:.86rem;line-height:1.4;opacity:.8}
-.gs-toast .gs-ic{background:var(--bg,#000);color:var(--fg,#fff)}
-.gs-toast .gs-ic.bad{background:transparent;color:var(--bg,#000);border-color:var(--bg,#000)}
+.gs-toast{pointer-events:auto;width:100%;max-width:420px;display:flex;gap:12px;padding:12px 14px;border-radius:14px;background:#fff;color:#000;border-left:6px solid #16a34a;box-shadow:0 10px 30px rgba(0,0,0,.5);cursor:pointer;animation:gs-in .25s ease-out}
+.gs-toast.info{border-left-color:#2563eb}
+.gs-toast.bad{border-left-color:#dc2626}
+.gs-toast b{color:#111}
+.gs-toast p{margin:2px 0 0;font-size:.86rem;line-height:1.4;color:#404040}
+@keyframes gs-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.gs-toast{animation:none}}
 `;
 
 const BELL_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>`;
