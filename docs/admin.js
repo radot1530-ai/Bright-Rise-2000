@@ -1,5 +1,5 @@
 import { getProduct, variantLabel, variantPriceHTG, customPriceHTG, PAYMENT_METHODS } from "./catalog.js";
-import { SITE_URL, normalizeWhatsApp, formatWhatsApp, waLink, buildMessage, itemName } from "./extras.js";
+import { SITE_URL, normalizeWhatsApp, formatWhatsApp, waLink, buildMessage, itemName, needsNoLoginNote } from "./extras.js";
 
 // Paj admin (Kreyòl sèlman). Aksè : users/{uid}.role === "admin" — ak règ Firestore yo (firestore.rules).
 const firebaseConfig = {
@@ -95,11 +95,14 @@ function waMeta(r, order) {
 function waButton(coll, r, kind, order) {
   const { num, lang } = waInfo(r, order);
   if (!num || !kind) return "";
+  const o = order || (r.productId ? r : null);
   const text = buildMessage(kind, lang, {
     name: userOf(r.uid).displayName,
-    item: itemName(order || (r.productId ? r : null), lang),
+    item: itemName(o, lang),
     amount: htg(r.amount),
     site: SITE_URL,
+    product: o?.product,
+    noLogin: needsNoLoginNote(o), // abònman : "pa bezwen konekte sou aplikasyon an"
   });
   return `<a class="btn ghost" data-wa="${coll}:${esc(r.id)}" href="${esc(waLink(num, text))}" target="_blank" rel="noopener">WhatsApp</a>`;
 }
