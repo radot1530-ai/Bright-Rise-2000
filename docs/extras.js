@@ -28,6 +28,7 @@ const UI = {
     "notif.empty": "Aucune notification pour le moment.",
     "notif.order": "votre commande",
     "notif.refund": "Le montant a été remis sur votre solde.",
+    "notif.noLogin": "Inutile de vous connecter à l'application{app} avec le nom d'utilisateur et le mot de passe saisis à la commande.",
     "notif.paid.t": "Paiement confirmé",
     "notif.paid.x": "Votre paiement pour {name} est confirmé. Nous livrons votre commande très bientôt.",
     "notif.delivered.t": "Commande livrée ✓",
@@ -50,6 +51,7 @@ const UI = {
     "notif.empty": "Pa gen notifikasyon pou kounye a.",
     "notif.order": "kòmand ou a",
     "notif.refund": "Lajan an remèt sou solde ou a.",
+    "notif.noLogin": "Ou pa bezwen konekte sou aplikasyon an{app} ak non itilizatè ak modpas (oswa PIN) ou te mete nan kòmand lan.",
     "notif.paid.t": "Peman konfime",
     "notif.paid.x": "Peman pou {name} konfime. N ap livre kòmand lan talè.",
     "notif.delivered.t": "Kòmand livre ✓",
@@ -72,6 +74,7 @@ const UI = {
     "notif.empty": "No notifications yet.",
     "notif.order": "your order",
     "notif.refund": "The amount was returned to your balance.",
+    "notif.noLogin": "No need to log in to the app{app} with the username and password (or PIN) you entered when ordering.",
     "notif.paid.t": "Payment confirmed",
     "notif.paid.x": "Your payment for {name} is confirmed. We'll deliver your order shortly.",
     "notif.delivered.t": "Order delivered ✓",
@@ -110,6 +113,14 @@ export function itemName(o, lang = currentLang()) {
   return [o.product, label].filter(Boolean).join(" — ");
 }
 
+// --- Nòt "pa bezwen konekte" (abònman Netflix, Disney+...) ----------------------
+// Kliyan an mete yon non itilizatè ak yon modpas/PIN nan kòmand lan : yo pa sèvi pou
+// konekte sou aplikasyon an, kidonk nou ajoute yon nòt nan notifikasyon an ak nan mesaj WhatsApp la.
+export const needsNoLoginNote = (o) =>
+  !!o && o.kind === "subscription" && ["username", "password", "pin"].some((k) => o.fields?.[k]);
+export const noLoginText = (product, lang = currentLang()) =>
+  X("notif.noLogin", { app: product ? ` (${product})` : "" }, lang);
+
 // --- Nimewo WhatsApp ----------------------------------------------------------
 // Retounen sèlman chif yo ak kòd peyi a (egzanp "50943882021"), oswa null si li pa valid.
 export function normalizeWhatsApp(input) {
@@ -142,8 +153,8 @@ const ORDER_WORD = {
 const HELLO = { fr: "Bonjour", ht: "Bonjou", en: "Hello" };
 const MSG = {
   fr: {
-    order_done: "{order} est livrée ✓. Retrouvez les détails sur Global Store : {site}",
-    order_paid: "votre paiement est confirmé ✓. Nous livrons {order} très bientôt. Suivez-la ici : {site}",
+    order_done: "{order} est livrée ✓. {note}Retrouvez les détails sur Global Store : {site}",
+    order_paid: "votre paiement est confirmé ✓. Nous livrons {order} très bientôt. {note}Suivez-la ici : {site}",
     order_verif: "nous avons bien reçu votre paiement pour {order}. Nous le vérifions et revenons vers vous. Suivi : {site}",
     order_unpaid: "{order} est créée mais pas encore payée. Terminez le paiement ici : {site}",
     order_cancel: "{order} a été annulée. Détails : {site}",
@@ -153,8 +164,8 @@ const MSG = {
     dep_no: "votre recharge de {amount} n'a pas pu être validée. Vérifiez les informations et réessayez : {site}",
   },
   ht: {
-    order_done: "{order} livre ✓. Wè detay yo sou Global Store : {site}",
-    order_paid: "peman ou a konfime ✓. N ap livre {order} talè. Swiv li la : {site}",
+    order_done: "{order} livre ✓. {note}Wè detay yo sou Global Store : {site}",
+    order_paid: "peman ou a konfime ✓. N ap livre {order} talè. {note}Swiv li la : {site}",
     order_verif: "nou resevwa peman ou a pou {order}. N ap verifye l epi n ap tounen sou ou. Swiv li la : {site}",
     order_unpaid: "{order} kreye, men li poko peye. Fini peman an isit la : {site}",
     order_cancel: "{order} anile. Detay yo : {site}",
@@ -164,8 +175,8 @@ const MSG = {
     dep_no: "nou pa t ka valide rechaj la ({amount}). Verifye enfòmasyon yo epi eseye ankò : {site}",
   },
   en: {
-    order_done: "{order} has been delivered ✓. See the details on Global Store: {site}",
-    order_paid: "your payment is confirmed ✓. We'll deliver {order} shortly. Follow it here: {site}",
+    order_done: "{order} has been delivered ✓. {note}See the details on Global Store: {site}",
+    order_paid: "your payment is confirmed ✓. We'll deliver {order} shortly. {note}Follow it here: {site}",
     order_verif: "we received your payment for {order}. We're verifying it and will get back to you. Track it here: {site}",
     order_unpaid: "{order} is created but not paid yet. Complete the payment here: {site}",
     order_cancel: "{order} has been cancelled. Details: {site}",
@@ -176,9 +187,10 @@ const MSG = {
   },
 };
 
-export function buildMessage(kind, lang, { name, item, amount, site = SITE_URL } = {}) {
+export function buildMessage(kind, lang, { name, item, amount, site = SITE_URL, product, noLogin } = {}) {
   const l = MSG[lang] ? lang : "ht";
   const greet = name ? `${HELLO[l]} ${name},` : `${HELLO[l]},`;
-  const body = fill(MSG[l][kind] || MSG[l].order_paid, { order: ORDER_WORD[l](item), amount, site });
+  const note = noLogin ? `${noLoginText(product, l)} ` : "";
+  const body = fill(MSG[l][kind] || MSG[l].order_paid, { order: ORDER_WORD[l](item), amount, site, note });
   return `${greet} ${body}`;
 }
