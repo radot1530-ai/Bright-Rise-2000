@@ -1,0 +1,67 @@
+/* ======================================================================
+   Global Store — kouleur (à coller TOUT À LA FIN de style.css)
+   Nwa ak blan rete baz la ; kouleur yo sèvi sèlman pou make sa ki enpòtan :
+   vèt = reyisi · wouj = echèk · jòn = an atant · ble = enfòmasyon / seleksyon
+   ====================================================================== */
+
+:root {
+  --ok: #22c55e;
+  --err: #f87171;
+  --warn: #fbbf24;
+  --info: #60a5fa;
+  --brand: #6366f1;
+}
+
+/* --- Mesaj (fòm yo, peman, rechaj) --------------------------------------- */
+.msg.ok { padding-left: 10px; border-left: 2px solid #22c55e; color: #4ade80; }
+.msg.err { border-left-color: #ef4444; color: #f87171; }
+
+/* --- Estati (kòmand, abònman) ------------------------------------------- */
+body .status.ok { color: #4ade80; background: rgba(34, 197, 94, .14); border-color: rgba(34, 197, 94, .55); }
+body .status.pending { color: #fbbf24; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .55); }
+body .status.unpaid { color: #60a5fa; background: rgba(59, 130, 246, .14); border-color: rgba(59, 130, 246, .55); }
+body .status.bad { color: #f87171; background: rgba(239, 68, 68, .12); border-color: rgba(239, 68, 68, .55); text-decoration: none; }
+
+/* --- Tablo bò (dashboard) ------------------------------------------------ */
+body .stat-balance { background: linear-gradient(135deg, #ffffff 40%, #bbf7d0); border-color: #86efac; }
+body .stat-balance .n { color: #15803d; }
+.stat-row .stat:nth-child(2) { border-top: 3px solid #3b82f6; }
+.stat-row .stat:nth-child(3) { border-top: 3px solid #f59e0b; }
+
+/* --- Marka, akèy ak paj koneksyon ---------------------------------------- */
+.logo::before { background: linear-gradient(135deg, #6366f1, #22c55e); }
+body .hero {
+  background:
+    radial-gradient(800px 380px at 85% -10%, rgba(99, 102, 241, .30), transparent 70%),
+    radial-gradient(520px 320px at 0% 100%, rgba(34, 197, 94, .16), transparent 70%);
+}
+body .auth-side {
+  background:
+    radial-gradient(520px 320px at 90% 0%, rgba(99, 102, 241, .32), transparent 70%),
+    radial-gradient(420px 260px at 0% 100%, rgba(34, 197, 94, .18), transparent 70%),
+    linear-gradient(160deg, #1c1c1c, #000);
+}
+.steps > div::before { background: linear-gradient(135deg, #6366f1, #22c55e); }
+
+/* --- Pwodui ---------------------------------------------------------------- */
+.product-card:hover { border-color: #6366f1; box-shadow: 0 8px 24px rgba(99, 102, 241, .18); }
+.product-price { color: #4ade80; }
+
+/* --- Seleksyon (pake, mwayen peman, mòd) ----------------------------------- */
+body .variant.selected,
+body .pay-card.active { border-color: #3b82f6; background: rgba(59, 130, 246, .12); box-shadow: 0 0 0 1px #3b82f6; }
+.variant input { accent-color: #3b82f6; }
+body .chip.active { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+body .seg button.active { background: #3b82f6; color: #fff; }
+input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .28); }
+.amount-input:focus-within { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, .28); }
+.pay-number { color: #4ade80; }
+
+/* --- Paj admin --------------------------------------------------------------- */
+body .adm-warn { color: #fbbf24; background: rgba(245, 158, 11, .10); border-left: 3px solid #f59e0b; }
+body .adm-badge { background: #ef4444; color: #fff; }
+body .toast { border-left: 4px solid #22c55e; }
+body .toast.err { border-left-color: #ef4444; }
+/* Bouton WhatsApp (vèt WhatsApp) */
+body .btn[data-wa] { background: #25d366; border-color: #25d366; color: #052e16; }
+body .btn[data-wa]:hover { background: #4ade80; border-color: #4ade80; }
